@@ -76,9 +76,11 @@ pub struct Environment {
 }
 
 impl Default for Environment {
+	/// Starts with an empty handle: [`Environment::refresh`] reads this
+	/// process alone, so the handle holds no other process, disk or network.
 	fn default() -> Self {
 		Self {
-			sys: System::new_all(),
+			sys: System::new(),
 			#[cfg(target_family = "wasm")]
 			pid: 0.into(),
 			#[cfg(not(target_family = "wasm"))]
@@ -146,5 +148,23 @@ impl Environment {
 			true,
 			sysinfo::ProcessRefreshKind::nothing().with_memory().with_cpu(),
 		);
+	}
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+	use super::Environment;
+
+	#[test]
+	fn the_environment_reads_its_own_process_alone() {
+		let mut environment = Environment::default();
+		assert_eq!(environment.sys.processes().len(), 0, "a new environment reads no process");
+		environment.refresh();
+		assert_eq!(
+			environment.sys.processes().keys().copied().collect::<Vec<_>>(),
+			vec![environment.pid],
+			"a refresh reads this process alone"
+		);
+		assert!(environment.memory_usage() > 0, "a refresh reads this process's memory");
 	}
 }
